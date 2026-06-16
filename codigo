@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mundial 2026 Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .match-card { transition: all .2s ease; }
+        .match-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+        .date-header { background: linear-gradient(135deg, #1e3a5f, #0f172a); }
+        input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { opacity: .5; }
+        .toast-notification { position: fixed; bottom: 20px; right: 20px; z-index: 1000; animation: slideIn .3s ease; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .prediction-card { border-left: 4px solid #3b82f6; }
+        .disabled-prediction { opacity: .6; pointer-events: none; }
+        .disabled-prediction input { background: #1e293b; cursor: not-allowed; }
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .modal-content { background: #1e293b; padding: 2rem; border-radius: 1rem; max-width: 500px; width: 90%; }
+        .ko-card { border-left: 4px solid #f59e0b; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-8">
+    <div id="toast" class="fixed bottom-4 right-4 z-50"></div>
+    
+    <!-- Login -->
+    <div id="login" class="min-h-screen flex items-center justify-center">
+        <div class="bg-slate-900 p-8 rounded-2xl border border-slate-700 w-full max-w-md">
+            <h1 class="text-3xl font-extrabold text-blue-500 text-center mb-8">Mundial 2026 Pro</h1>
+            <div id="loginErr" class="hidden bg-red-900/50 text-red-300 p-3 rounded-lg mb-4"></div>
+            <input type="text" id="user" placeholder="Usuario" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 mb-3">
+            <input type="password" id="pass" placeholder="Contraseña" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 mb-3">
+            <button onclick="login()" class="w-full bg-blue-600 hover:bg-blue-700 p-3 rounded-lg font-bold mb-2">Ingresar</button>
+            <button onclick="forgot()" class="w-full text-slate-400 text-sm hover:text-blue-400 transition">¿Olvidaste tu contraseña?</button>
+            <div class="mt-6 pt-6 border-t border-slate-700">
+                <input type="text" id="regUser" placeholder="Usuario" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 mb-2 text-sm">
+                <input type="password" id="regPass" placeholder="Contraseña" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 mb-2 text-sm">
+                <button onclick="register()" class="w-full bg-green-600 hover:bg-green-700 p-2 rounded-lg font-bold text-sm">Registrarse</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- App -->
+    <div id="app" class="hidden">
+        <div class="max-w-7xl mx-auto">
+            <div class="flex justify-between items-center mb-8 pb-6 border-b border-slate-700">
+                <h1 class="text-3xl font-extrabold text-blue-500">Mundial 2026</h1>
+                <div class="flex gap-4">
+                    <button onclick="profile()" class="bg-slate-800 px-4 py-2 rounded-full hover:bg-slate-700 transition">
+                        <span id="userName"></span>
+                    </button>
+                    <button onclick="logout()" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg text-sm">Salir</button>
+                </div>
+            </div>
+            <div class="flex gap-2 mb-6">
+                <button onclick="tab('pred')" id="btnPred" class="px-6 py-2 bg-blue-600 rounded font-bold">📋 Fase de Grupos</button>
+                <button onclick="tab('knockout')" id="btnKo" class="px-6 py-2 bg-slate-800 rounded font-bold">🏆 Fase Final</button>
+                <button onclick="tab('rank')" id="btnRank" class="px-6 py-2 bg-slate-800 rounded font-bold">🏆 Ranking</button>
+            </div>
+            <div id="content"></div>
+        </div>
+    </div>
+
+    <script>
+        // PARTIDOS FASE DE GRUPOS
+        const M = [
+            {d:"Jue 11/6",t:"15:00",g:"A", h:"México", a:"Sudáfrica", rh:2, ra:0, ts:new Date(2026,5,11,15).getTime()},
+            {d:"Jue 11/6",t:"22:00",g:"A", h:"Corea del Sur", a:"Chequia", rh:2, ra:1, ts:new Date(2026,5,11,22).getTime()},
+            {d:"Vie 12/6",t:"15:00", g:"B", h:"Canadá", a:"Bosnia", rh:1, ra:1, ts:new Date(2026,5,12,15).getTime()},
+            {d:"Vie 12/6",t:"21:00", g:"D", h:"EE. UU.", a:"Paraguay", rh:4, ra:1, ts:new Date(2026,5,12,21).getTime()},
+            {d:"Sáb 13/6",t:"15:00", g:"B", h:"Catar", a:"Suiza", rh:1, ra:1, ts:new Date(2026,5,13,15).getTime()},
+            {d:"Sáb 13/6",t:"18:00", g:"C", h:"Brasil", a:"Marruecos", rh:1, ra:1, ts:new Date(2026,5,13,18).getTime()},
+            {d:"Sáb 13/6",t:"21:00", g:"C", h:"Haití", a:"Escocia", rh:0, ra:1, ts:new Date(2026,5,13,21).getTime()},
+            {d:"Dom 14/6",t:"00:00", g:"D", h:"Australia", a:"Turquía", rh:2, ra:0, ts:new Date(2026,5,14,0).getTime()},
+            {d:"Dom 14/6",t:"13:00", g:"E", h:"Alemania", a:"Curazao", rh:7, ra:1, ts:new Date(2026,5,14,13).getTime()},
+            {d:"Dom 14/6",t:"16:00", g:"F", h:"Países Bajos", a:"Japón", rh:2, ra:2, ts:new Date(2026,5,14,16).getTime()},
+            {d:"Dom 14/6",t:"19:00", g:"E", h:"Costa de Marfil", a:"Ecuador", rh:1, ra:0, ts:new Date(2026,5,14,19).getTime()},
+            {d:"Dom 14/6",t:"22:00", g:"F", h:"Suecia", a:"Túnez", rh:5, ra:1, ts:new Date(2026,5,14,22).getTime()},
+            {d:"Lun 15/6",t:"12:00", g:"H", h:"España", a:"Cabo Verde", rh:0, ra:0, ts:new Date(2026,5,15,12).getTime()},
+            {d:"Lun 15/6",t:"15:00", g:"G", h:"Bélgica", a:"Egipto", rh:0, ra:0, ts:new Date(2026,5,15,15).getTime()},
+            {d:"Lun 15/6",t:"18:00", g:"H", h:"Arabia Saudí", a:"Uruguay", rh:0, ra:0, ts:new Date(2026,5,15,18).getTime()},
+            {d:"Lun 15/6",t:"21:00", g:"G", h:"Irán", a:"Nueva Zelanda", rh:0, ra:0, ts:new Date(2026,5,15,21).getTime()},
+            {d:"Mar 16/6",t:"15:00", g:"I", h:"Francia", a:"Senegal", rh:0, ra:0, ts:new Date(2026,5,16,15).getTime()},
+            {d:"Mar 16/6",t:"18:00", g:"I", h:"Irak", a:"Noruega", rh:0, ra:0, ts:new Date(2026,5,16,18).getTime()},
+            {d:"Mar 16/6",t:"21:00", g:"J", h:"Argentina", a:"Argelia", rh:0, ra:0, ts:new Date(2026,5,16,21).getTime()},
+            {d:"Mié 17/6",t:"00:00", g:"J", h:"Austria", a:"Jordania", rh:0, ra:0, ts:new Date(2026,5,17,0).getTime()}
+        ];
+
+        // PARTIDOS FASE FINAL
+        const KO_MATCHES = {
+            round16: [
+                {id:"r16_1", date:"Sáb 28/6", time:"15:00", home:"1A", away:"2B", rh:0, ra:0, ts:new Date(2026,5,28,15).getTime()},
+                {id:"r16_2", date:"Sáb 28/6", time:"18:00", home:"1C", away:"2D", rh:0, ra:0, ts:new Date(2026,5,28,18).getTime()},
+                {id:"r16_3", date:"Dom 29/6", time:"15:00", home:"1E", away:"2F", rh:0, ra:0, ts:new Date(2026,5,29,15).getTime()},
+                {id:"r16_4", date:"Dom 29/6", time:"18:00", home:"1G", away:"2H", rh:0, ra:0, ts:new Date(2026,5,29,18).getTime()},
+                {id:"r16_5", date:"Lun 30/6", time:"15:00", home:"1B", away:"2A", rh:0, ra:0, ts:new Date(2026,5,30,15).getTime()},
+                {id:"r16_6", date:"Lun 30/6", time:"18:00", home:"1D", away:"2C", rh:0, ra:0, ts:new Date(2026,5,30,18).getTime()},
+                {id:"r16_7", date:"Mar 1/7", time:"15:00", home:"1F", away:"2E", rh:0, ra:0, ts:new Date(2026,6,1,15).getTime()},
+                {id:"r16_8", date:"Mar 1/7", time:"18:00", home:"1H", away:"2G", rh:0, ra:0, ts:new Date(2026,6,1,18).getTime()}
+            ],
+            quarterFinals: [
+                {id:"qf_1", date:"Vie 4/7", time:"15:00", home:"Ganador R16-1", away:"Ganador R16-2", rh:0, ra:0, ts:new Date(2026,6,4,15).getTime()},
+                {id:"qf_2", date:"Vie 4/7", time:"18:00", home:"Ganador R16-3", away:"Ganador R16-4", rh:0, ra:0, ts:new Date(2026,6,4,18).getTime()},
+                {id:"qf_3", date:"Sáb 5/7", time:"15:00", home:"Ganador R16-5", away:"Ganador R16-6", rh:0, ra:0, ts:new Date(2026,6,5,15).getTime()},
+                {id:"qf_4", date:"Sáb 5/7", time:"18:00", home:"Ganador R16-7", away:"Ganador R16-8", rh:0, ra:0, ts:new Date(2026,6,5,18).getTime()}
+            ],
+            semiFinals: [
+                {id:"sf_1", date:"Mar 8/7", time:"15:00", home:"Ganador QF-1", away:"Ganador QF-2", rh:0, ra:0, ts:new Date(2026,6,8,15).getTime()},
+                {id:"sf_2", date:"Mié 9/7", time:"15:00", home:"Ganador QF-3", away:"Ganador QF-4", rh:0, ra:0, ts:new Date(2026,6,9,15).getTime()}
+            ],
+            thirdPlace: {id:"3rd", date:"Sáb 12/7", time:"15:00", home:"Perdedor SF-1", away:"Perdedor SF-2", rh:0, ra:0, ts:new Date(2026,6,12,15).getTime()},
+            final: {id:"final", date:"Dom 13/7", time:"15:00", home:"Ganador SF-1", away:"Ganador SF-2", rh:0, ra:0, ts:new Date(2026,6,13,15).getTime()}
+        };
+
+        const G = {
+            A: ['México', 'Sudáfrica', 'Corea del Sur', 'Chequia'],
+            B: ['Canadá', 'Bosnia', 'Catar', 'Suiza'],
+            C: ['Brasil', 'Marruecos', 'Haití', 'Escocia'],
+            D: ['EE. UU.', 'Paraguay', 'Australia', 'Turquía'],
+            E: ['Alemania', 'Curazao', 'Costa de Marfil', 'Ecuador'],
+            F: ['Países Bajos', 'Japón', 'Suecia', 'Túnez'],
+            G: ['Bélgica', 'Egipto', 'Irán', 'Nueva Zelanda'],
+            H: ['España', 'Cabo Verde', 'Arabia Saudí', 'Uruguay']
+        };
+
+        let U = null, tabAct = 'pred', S = {teams: {}, matches: M.map((m,i) => ({...m, id:i, res:{h:m.rh, a:m.ra}})), koMatches: KO_MATCHES};
+
+        // Pronósticos históricos
+        const historialPredicciones = {
+            'wales': [{mid:0,ph:2,pa:1,pts:1},{mid:1,ph:1,pa:0,pts:1},{mid:2,ph:1,pa:0,pts:0},{mid:3,ph:1,pa:1,pts:0},{mid:4,ph:2,pa:2,pts:1},{mid:5,ph:2,pa:1,pts:0},{mid:6,ph:1,pa:1,pts:0},{mid:7,ph:1,pa:2,pts:0},{mid:8,ph:2,pa:1,pts:1},{mid:9,ph:1,pa:2,pts:0},{mid:10,ph:1,pa:1,pts:0},{mid:11,ph:1,pa:1,pts:0}],
+            'andre': [{mid:0,ph:3,pa:1,pts:1},{mid:1,ph:1,pa:1,pts:0},{mid:2,ph:2,pa:1,pts:0},{mid:3,ph:2,pa:1,pts:1},{mid:4,ph:1,pa:3,pts:0},{mid:5,ph:2,pa:1,pts:0},{mid:6,ph:1,pa:2,pts:1},{mid:7,ph:1,pa:2,pts:0},{mid:8,ph:4,pa:0,pts:1},{mid:9,ph:2,pa:1,pts:0},{mid:10,ph:1,pa:2,pts:0},{mid:11,ph:1,pa:0,pts:1}],
+            'franyer': [{mid:0,ph:2,pa:1,pts:1},{mid:1,ph:1,pa:0,pts:1},{mid:2,ph:1,pa:0,pts:0},{mid:3,ph:3,pa:1,pts:1},{mid:4,ph:0,pa:2,pts:0},{mid:5,ph:2,pa:1,pts:0},{mid:6,ph:0,pa:1,pts:3},{mid:7,ph:1,pa:2,pts:0},{mid:8,ph:4,pa:0,pts:1},{mid:9,ph:2,pa:2,pts:3},{mid:10,ph:1,pa:1,pts:0},{mid:11,ph:1,pa:0,pts:1}],
+            'hector': [{mid:0,ph:2,pa:1,pts:1},{mid:1,ph:1,pa:2,pts:0},{mid:2,ph:2,pa:0,pts:0},{mid:3,ph:2,pa:3,pts:0},{mid:4,ph:1,pa:2,pts:0},{mid:5,ph:3,pa:1,pts:0},{mid:6,ph:1,pa:2,pts:1},{mid:7,ph:1,pa:4,pts:0},{mid:8,ph:5,pa:0,pts:1},{mid:9,ph:2,pa:2,pts:3},{mid:10,ph:1,pa:3,pts:0},{mid:11,ph:2,pa:1,pts:1}],
+            'jonathan': [{mid:0,ph:2,pa:0,pts:3},{mid:1,ph:2,pa:1,pts:3},{mid:2,ph:1,pa:0,pts:0},{mid:3,ph:2,pa:1,pts:1},{mid:4,ph:0,pa:2,pts:0},{mid:5,ph:2,pa:1,pts:0},{mid:6,ph:1,pa:3,pts:1},{mid:7,ph:0,pa:2,pts:0},{mid:8,ph:3,pa:0,pts:1},{mid:9,ph:2,pa:1,pts:0},{mid:10,ph:0,pa:0,pts:0},{mid:11,ph:1,pa:0,pts:1}],
+            'jesús': [{mid:0,ph:2,pa:0,pts:3},{mid:1,ph:1,pa:1,pts:0},{mid:2,ph:1,pa:0,pts:0},{mid:3,ph:2,pa:1,pts:1},{mid:4,ph:0,pa:0,pts:0},{mid:5,ph:3,pa:1,pts:0},{mid:6,ph:1,pa:2,pts:1},{mid:7,ph:1,pa:3,pts:0},{mid:8,ph:0,pa:0,pts:0},{mid:9,ph:3,pa:2,pts:0},{mid:10,ph:1,pa:2,pts:0},{mid:11,ph:2,pa:1,pts:1}]
+        };
+
+        function loadU() {
+            let d = {};
+            const usuarios = ['wales', 'andre', 'franyer', 'hector', 'jonathan', 'jesús'];
+            for (let usr of usuarios) {
+                d[usr] = {p:'1234', n:usr.charAt(0).toUpperCase() + usr.slice(1), j:new Date().toISOString(), pred:{}, koPred:{}};
+                if (historialPredicciones[usr]) {
+                    for (let pred of historialPredicciones[usr]) {
+                        d[usr].pred[pred.mid] = {h:pred.ph, a:pred.pa, dt:new Date().toISOString()};
+                    }
+                }
+            }
+            localStorage.setItem('u', JSON.stringify(d));
+            return d;
+        }
+
+        function saveU(u) { localStorage.setItem('u', JSON.stringify(u)); }
+
+        function toast(m,t) {
+            let c = document.getElementById('toast'), d = document.createElement('div');
+            d.className = `toast-notification bg-${t=='e'?'red':t=='i'?'blue':'green'}-600 text-white px-4 py-2 rounded-lg shadow-lg mb-2 text-sm`;
+            d.innerHTML = `${t=='e'?'✗':t=='i'?'ℹ':'✓'} ${m}`;
+            c.appendChild(d);
+            setTimeout(() => d.remove(), 2500);
+        }
+
+        function locked(m) { return Date.now() >= m.ts; }
+
+        function savePred(mid, h, a, isKO = false) {
+            let m = isKO ? findKOMatch(mid) : S.matches.find(x => x.id == mid);
+            if (m && locked(m) && (m.res.h === 0 && m.res.a === 0)) {
+                toast('Partido comenzado, no se pueden modificar', 'e');
+                render();
+                return;
+            }
+            let u = loadU();
+            if (u[U]) {
+                let target = isKO ? 'koPred' : 'pred';
+                if (!u[U][target]) u[U][target] = {};
+                u[U][target][mid] = {h:parseInt(h)||0, a:parseInt(a)||0, dt:new Date().toISOString()};
+                saveU(u);
+                toast('Guardado', 's');
+                render();
+            }
+        }
+
+        function findKOMatch(id) {
+            for (let round of ['round16', 'quarterFinals', 'semiFinals']) {
+                let m = S.koMatches[round].find(x => x.id == id);
+                if (m) return m;
+            }
+            if (S.koMatches.thirdPlace.id == id) return S.koMatches.thirdPlace;
+            if (S.koMatches.final.id == id) return S.koMatches.final;
+            return null;
+        }
+
+        function getPred(mid, isKO = false) {
+            let u = loadU();
+            let target = isKO ? 'koPred' : 'pred';
+            return u[U]?.[target]?.[mid] || null;
+        }
+
+        function getAllPoints() {
+            let u = loadU(), p = {};
+            for (let [usr, d] of Object.entries(u)) {
+                let t = 0, e = 0, w = 0;
+                if (d.pred) {
+                    for (let [mid, pr] of Object.entries(d.pred)) {
+                        let m = S.matches.find(x => x.id == parseInt(mid));
+                        if (m && m.res && (m.res.h !== 0 || m.res.a !== 0)) {
+                            if (pr.h === m.res.h && pr.a === m.res.a) { t += 3; e++; }
+                            else if ((pr.h > pr.a && m.res.h > m.res.a) || (pr.h < pr.a && m.res.h < m.res.a) || (pr.h === pr.a && m.res.h === m.res.a)) { t += 1; w++; }
+                        }
+                    }
+                }
+                if (d.koPred) {
+                    for (let [mid, pr] of Object.entries(d.koPred)) {
+                        let m = findKOMatch(mid);
+                        if (m && m.res && (m.res.h !== 0 || m.res.a !== 0)) {
+                            if (pr.h === m.res.h && pr.a === m.res.a) { t += 3; e++; }
+                            else if ((pr.h > pr.a && m.res.h > m.res.a) || (pr.h < pr.a && m.res.h < m.res.a) || (pr.h === pr.a && m.res.h === m.res.a)) { t += 1; w++; }
+                        }
+                    }
+                }
+                p[usr] = {t, e, w, n:d.n};
+            }
+            return p;
+        }
+
+        function updKORes(id, h, a) {
+            let m = findKOMatch(id);
+            if (m) {
+                m.res = {h:Math.max(0, parseInt(h)||0), a:Math.max(0, parseInt(a)||0)};
+                render();
+                toast('Resultado actualizado', 's');
+            }
+        }
+
+        function updRes(mid, h, a) {
+            let m = S.matches.find(x => x.id == mid);
+            if (m) {
+                m.res = {h:Math.max(0, parseInt(h)||0), a:Math.max(0, parseInt(a)||0)};
+                render();
+                toast('Resultado actualizado', 's');
+            }
+        }
+
+        function renderGroupCard(m) {
+            let p = getPred(m.id, false), res = m.res, has = res.h !== 0 || res.a !== 0;
+            let lock = locked(m) && !has;
+            let cor = p && has && p.h === res.h && p.a === res.a;
+            let win = p && has && !cor && ((p.h > p.a && res.h > res.a) || (p.h < p.a && res.h < res.a) || (p.h === p.a && res.h === res.a));
+            let st = '';
+            if (has && p) {
+                if (cor) st = '<div class="text-green-400 text-xs mt-1">✓ +3 pts</div>';
+                else if (win) st = '<div class="text-green-300 text-xs mt-1">✓ +1 pt</div>';
+                else st = '<div class="text-red-400 text-xs mt-1">✗ Incorrecto</div>';
+            } else if (has && !p) st = '<div class="text-slate-500 text-xs mt-1">Sin pronóstico</div>';
+            return `<div class="bg-slate-800 p-3 rounded-lg border border-slate-700 prediction-card ${lock?'disabled-prediction':''}">
+                <div class="flex justify-between text-xs text-slate-400 mb-2"><span>📅 ${m.d} ${m.t}</span><span>Grupo ${m.g}</span></div>
+                <div class="flex justify-between items-center gap-2 mb-2">
+                    <span class="font-bold text-blue-300 text-sm">${m.h}</span>
+                    <div class="flex gap-2">
+                        <input type="number" id="ah${m.id}" value="${res.h}" class="w-12 bg-slate-700 p-1 text-center rounded text-sm" onchange="updRes(${m.id},this.value,document.getElementById('aa${m.id}').value)">
+                        <span>-</span>
+                        <input type="number" id="aa${m.id}" value="${res.a}" class="w-12 bg-slate-700 p-1 text-center rounded text-sm" onchange="updRes(${m.id},document.getElementById('ah${m.id}').value,this.value)">
+                    </div>
+                    <span class="font-bold text-blue-300 text-sm">${m.a}</span>
+                </div>
+                <div class="pt-2 border-t">
+                    <div class="flex gap-2 justify-center">
+                        <span class="text-xs text-yellow-400">Tu pronóstico:</span>
+                        <input type="number" id="ph${m.id}" placeholder="0" class="w-12 bg-slate-700 p-1 text-center rounded text-sm" value="${p?.h??''}" ${lock?'disabled':''} onblur="if(!this.disabled)saveP(${m.id},false)">
+                        <span>-</span>
+                        <input type="number" id="pa${m.id}" placeholder="0" class="w-12 bg-slate-700 p-1 text-center rounded text-sm" value="${p?.a??''}" ${lock?'disabled':''} onblur="if(!this.disabled)saveP(${m.id},false)">
+                    </div>
+                    ${st}${lock?'<div class="text-red-400 text-xs mt-1">🔒 Bloqueado</div>':''}
+                </div>
+                <button onclick="historyMatch(${m.id},false)" class="mt-2 text-xs text-blue-400 hover:text-blue-300 w-full">📜 Ver grupo</button>
+            </div>`;
+        }
+
+        function renderKOCard(m, round) {
+            let p = getPred(m.id, true), res = m.res || {h:0, a:0}, has = res.h !== 0 || res.a !== 0;
+            let lock = locked(m) && !has;
+            let cor = p && has && p.h === res.h && p.a === res.a;
+            let win = p && has && !cor && ((p.h > p.a && res.h > res.a) || (p.h < p.a && res.h < res.a) || (p.h === p.a && res.h === res.a));
+            let st = '';
+            if (has && p) {
+                if (cor) st = '<div class="text-green-400 text-xs mt-1">✓ +3 pts</div>';
+                else if (win) st = '<div class="text-green-300 text-xs mt-1">✓ +1 pt</div>';
+                else st = '<div class="text-red-400 text-xs mt-1">✗ Incorrecto</div>';
+            } else if (has && !p) st = '<div class="text-slate-500 text-xs mt-1">Sin pronóstico</div>';
+            return `<div class="bg-slate-800 p-3 rounded-lg border border-yellow-600 ko-card ${lock?'disabled-prediction':''}">
+                <div class="flex justify-between text-xs text-slate-400 mb-2"><span>📅 ${m.date} ${m.time}</span><span>${round}</span></div>
+                <div class="flex justify-between items-center gap-2 mb-2">
+                    <span class="font-bold text-yellow-300 text-sm">${m.home}</span>
+                    <div class="flex gap-2">
+                        <input type="number" id="koh${m.id}" value="${res.h}" class="w-12 bg-slate-700 p-1 text-center rounded text-sm" onchange="updKORes('${m.id}',this.value,document.getElementById('koa${m.id}').value)">
+                        <span>-</span>
+                        <input type="number" id="koa${m.id}" value="${res.a}" class="w-12 bg-slate-700 p-1 text-center rounded text-sm" onchange="updKORes('${m.id}',document.getElementById('koh${m.id}').value,this.value)">
+                    </div>
+                    <span class="font-bold text-yellow-300 text-sm">${m.away}</span>
+                </div>
+                <div class="pt-2 border-t">
+                    <div class="flex gap-2 justify-center">
+                        <span class="text-xs text-yellow-400">Tu pronóstico:</span>
+                        <input type="number" id="kph${m.id}" placeholder="0" class="w-12 bg-slate-700 p-1 text-center rounded text-sm" value="${p?.h??''}" ${lock?'disabled':''} onblur="if(!this.disabled)saveKOP('${m.id}')">
+                        <span>-</span>
+                        <input type="number" id="kpa${m.id}" placeholder="0" class="w-12 bg-slate-700 p-1 text-center rounded text-sm" value="${p?.a??''}" ${lock?'disabled':''} onblur="if(!this.disabled)saveKOP('${m.id}')">
+                    </div>
+                    ${st}${lock?'<div class="text-red-400 text-xs mt-1">🔒 Bloqueado</div>':''}
+                </div>
+                <button onclick="historyMatch('${m.id}',true)" class="mt-2 text-xs text-blue-400 hover:text-blue-300 w-full">📜 Ver pronósticos</button>
+            </div>`;
+        }
+
+        function historyMatch(mid, isKO) {
+            let m = isKO ? findKOMatch(mid) : S.matches.find(x => x.id == mid);
+            let u = loadU(), preds = [];
+            for (let [usr, d] of Object.entries(u)) {
+                let target = isKO ? 'koPred' : 'pred';
+                if (d[target] && d[target][mid]) preds.push({n:d.n, pred:d[target][mid]});
+            }
+            let modal = document.createElement('div');
+            modal.className = 'modal';
+            modal.innerHTML = `<div class="modal-content">
+                <h3 class="text-xl font-bold text-blue-400 mb-4">Pronósticos del Grupo</h3>
+                <p class="mb-4">${isKO?m.home+' vs '+m.away:m.h+' vs '+m.a} - ${isKO?m.date:m.d}</p>
+                <div class="space-y-2 max-h-96 overflow-y-auto">
+                    ${preds.length ? preds.map(p => `<div class="bg-slate-700 p-3 rounded"><div class="flex justify-between"><span class="font-bold">${p.n}</span><span>${p.pred.h}-${p.pred.a}</span></div></div>`).join('') : '<p class="text-center text-slate-500">Sin pronósticos</p>'}
+                </div>
+                <button onclick="this.closest('.modal').remove()" class="mt-4 w-full bg-blue-600 p-2 rounded font-bold">Cerrar</button>
+            </div>`;
+            document.body.appendChild(modal);
+            modal.onclick = e => { if (e.target === modal) modal.remove(); };
+        }
+
+        function profile() {
+            let u = loadU(), d = u[U], modal = document.createElement('div');
+            modal.className = 'modal';
+            modal.innerHTML = `<div class="modal-content">
+                <h3 class="text-xl font-bold text-blue-400 mb-4">👤 Mi Perfil</h3>
+                <div class="space-y-3">
+                    <div><label>Usuario</label><p class="text-white font-bold">${U}</p></div>
+                    <div><label>Nombre</label><p class="text-white">${d.n}</p></div>
+                    <div><label>Pronósticos Grupo</label><p>${Object.keys(d.pred||{}).length}</p></div>
+                    <div><label>Pronósticos Fase Final</label><p>${Object.keys(d.koPred||{}).length}</p></div>
+                    <button onclick="changePassModal()" class="w-full bg-yellow-600 p-2 rounded font-bold">Cambiar contraseña</button>
+                </div>
+                <button onclick="this.closest('.modal').remove()" class="mt-4 w-full bg-blue-600 p-2 rounded font-bold">Cerrar</button>
+            </div>`;
+            document.body.appendChild(modal);
+        }
+
+        function changePassModal() {
+            let modal = document.createElement('div');
+            modal.className = 'modal';
+            modal.innerHTML = `<div class="modal-content">
+                <h3 class="text-xl font-bold text-blue-400 mb-4">Cambiar contraseña</h3>
+                <input type="password" id="oldP" placeholder="Actual" class="w-full bg-slate-800 p-2 rounded mb-2">
+                <input type="password" id="newP" placeholder="Nueva" class="w-full bg-slate-800 p-2 rounded mb-2">
+                <input type="password" id="confP" placeholder="Confirmar" class="w-full bg-slate-800 p-2 rounded mb-2">
+                <button onclick="changePass(this)" class="w-full bg-blue-600 p-2 rounded font-bold">Actualizar</button>
+                <button onclick="this.closest('.modal').remove()" class="w-full bg-slate-700 p-2 rounded font-bold mt-2">Cancelar</button>
+            </div>`;
+            document.body.appendChild(modal);
+        }
+
+        function changePass(btn) {
+            let m = btn.closest('.modal'), old = m.querySelector('#oldP').value, nw = m.querySelector('#newP').value, cf = m.querySelector('#confP').value, u = loadU();
+            if (u[U].p !== old) { toast('Contraseña incorrecta', 'e'); return; }
+            if (nw !== cf) { toast('No coinciden', 'e'); return; }
+            if (nw.length < 3) { toast('Mínimo 3 caracteres', 'e'); return; }
+            u[U].p = nw;
+            saveU(u);
+            toast('Contraseña actualizada', 's');
+            m.remove();
+        }
+
+        function forgot() {
+            let modal = document.createElement('div');
+            modal.className = 'modal';
+            modal.innerHTML = `<div class="modal-content">
+                <h3 class="text-xl font-bold text-blue-400 mb-4">🔐 Restablecer</h3>
+                <input type="text" id="resetUser" placeholder="Usuario" class="w-full bg-slate-800 p-2 rounded mb-2">
+                <input type="password" id="newPass1" placeholder="Nueva contraseña" class="w-full bg-slate-800 p-2 rounded mb-2">
+                <input type="password" id="newPass2" placeholder="Confirmar" class="w-full bg-slate-800 p-2 rounded mb-2">
+                <button onclick="resetPass(this)" class="w-full bg-blue-600 p-2 rounded font-bold">Restablecer</button>
+                <button onclick="this.closest('.modal').remove()" class="w-full bg-slate-700 p-2 rounded font-bold mt-2">Cancelar</button>
+            </div>`;
+            document.body.appendChild(modal);
+        }
+
+        function resetPass(btn) {
+            let m = btn.closest('.modal'), usr = m.querySelector('#resetUser').value.toLowerCase(), np1 = m.querySelector('#newPass1').value, np2 = m.querySelector('#newPass2').value, u = loadU();
+            if (!u[usr]) { toast('Usuario no existe', 'e'); return; }
+            if (np1 !== np2) { toast('No coinciden', 'e'); return; }
+            if (np1.length < 3) { toast('Mínimo 3 caracteres', 'e'); return; }
+            u[usr].p = np1;
+            saveU(u);
+            toast('✅ Contraseña restablecida', 's');
+            m.remove();
+        }
+
+        let pend = null;
+        function saveP(mid, isKO) {
+            if (pend) clearTimeout(pend);
+            pend = setTimeout(() => {
+                let h = document.getElementById(`${isKO?'kph':'ph'}${mid}`)?.value, a = document.getElementById(`${isKO?'kpa':'pa'}${mid}`)?.value;
+                if (h !== undefined) savePred(mid, h, a, isKO);
+                pend = null;
+            }, 500);
+        }
+
+        function saveKOP(mid) { saveP(mid, true); }
+
+        function tab(t) { tabAct = t; render(); }
+
+        function render() {
+            let c = document.getElementById('content');
+            if (!c) return;
+            ['Pred', 'Ko', 'Rank'].forEach(t => {
+                let btn = document.getElementById(`btn${t}`);
+                if (btn) btn.className = tabAct == (t == 'Pred' ? 'pred' : t == 'Ko' ? 'knockout' : 'rank') ? 'px-6 py-2 bg-blue-600 rounded font-bold' : 'px-6 py-2 bg-slate-800 rounded font-bold';
+            });
+            if (tabAct == 'pred') {
+                let g = {};
+                S.matches.forEach(m => { if (!g[m.d]) g[m.d] = []; g[m.d].push(m); });
+                c.innerHTML = `<div class="space-y-8">
+                    <div class="bg-gradient-to-r from-blue-900/30 p-5 rounded-xl">
+                        <h2 class="text-2xl font-bold text-blue-400">🏆 Fase de Grupos</h2>
+                        <p class="text-yellow-400 text-sm">⚠️ Los pronósticos se bloquean al iniciar el partido</p>
+                    </div>
+                    ${Object.keys(g).map(d => `<div class="date-header rounded-lg p-4">
+                        <h3 class="text-xl font-bold text-blue-300 mb-4">📅 ${d}</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">${g[d].map(m => renderGroupCard(m)).join('')}</div>
+                    </div>`).join('')}
+                </div>`;
+            } else if (tabAct == 'knockout') {
+                c.innerHTML = `<div class="space-y-8">
+                    <div class="bg-gradient-to-r from-yellow-900/30 p-5 rounded-xl">
+                        <h2 class="text-2xl font-bold text-yellow-400">🏆 Fase Final</h2>
+                        <p class="text-yellow-400 text-sm">⚠️ Los pronósticos se bloquean al iniciar el partido</p>
+                    </div>
+                    <div><h3 class="text-xl font-bold text-yellow-400 mb-4">⚽ Octavos de Final</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">${S.koMatches.round16.map(m => renderKOCard(m,'Octavos')).join('')}</div>
+                    </div>
+                    <div><h3 class="text-xl font-bold text-yellow-400 mb-4 mt-6">⚽ Cuartos de Final</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">${S.koMatches.quarterFinals.map(m => renderKOCard(m,'Cuartos')).join('')}</div>
+                    </div>
+                    <div><h3 class="text-xl font-bold text-yellow-400 mb-4 mt-6">⚽ Semifinales</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${S.koMatches.semiFinals.map(m => renderKOCard(m,'Semifinal')).join('')}</div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+                        <div><h3 class="text-xl font-bold text-yellow-400 mb-4">🥉 Tercer Puesto</h3>${renderKOCard(S.koMatches.thirdPlace,'3er Puesto')}</div>
+                        <div class="bg-gradient-to-r from-yellow-900/30 p-4 rounded-xl"><h3 class="text-xl font-bold text-yellow-400 mb-4">🏆 FINAL</h3>${renderKOCard(S.koMatches.final,'Final')}</div>
+                    </div>
+                </div>`;
+            } else {
+                let p = getAllPoints(), s = Object.entries(p).sort((a,b) => b[1].t - a[1].t);
+                c.innerHTML = `<div class="bg-gradient-to-r from-yellow-900/30 p-5 rounded-xl mb-6">
+                    <h2 class="text-2xl font-bold text-yellow-400">🏆 Ranking General</h2>
+                    <p class="text-slate-400">Incluye puntos de Fase de Grupos y Fase Final</p>
+                </div>
+                <div class="bg-slate-900 rounded-xl overflow-hidden">
+                    <table class="w-full">
+                        <thead class="bg-slate-800">
+                            <tr><th class="p-3">#</th><th>Usuario</th><th>Puntos</th><th>Exactos (+3)</th><th>Ganador (+1)</th></tr>
+                        </thead>
+                        <tbody>${s.map(([u,d],i) => `<tr class="border-b border-slate-800">
+                            <td class="p-3 font-bold text-center">${i==0?'🥇':i==1?'🥈':i==2?'🥉':i+1}</td>
+                            <td class="p-3 font-semibold">${d.n}</td>
+                            <td class="p-3 text-center text-xl font-bold text-blue-400">${d.t}</td>
+                            <td class="p-3 text-center text-green-400">${d.e}</td>
+                            <td class="p-3 text-center text-yellow-400">${d.w}</td>
+                        </tr>`).join('')}</tbody>
+                    </table>
+                </div>`;
+            }
+        }
+
+        function login() {
+            let u = document.getElementById('user').value.toLowerCase(), p = document.getElementById('pass').value, users = loadU();
+            if (users[u] && users[u].p === p) {
+                U = u;
+                sessionStorage.setItem('cu', u);
+                document.getElementById('login').classList.add('hidden');
+                document.getElementById('app').classList.remove('hidden');
+                document.getElementById('userName').innerText = users[u].n;
+                render();
+            } else {
+                document.getElementById('loginErr').classList.remove('hidden');
+                document.getElementById('loginErr').innerText = 'Error';
+                setTimeout(() => document.getElementById('loginErr').classList.add('hidden'), 2000);
+            }
+        }
+
+        function register() {
+            let u = document.getElementById('regUser').value.toLowerCase(), p = document.getElementById('regPass').value, users = loadU();
+            if (!u || !p) { toast('Complete campos', 'e'); return; }
+            if (users[u]) { toast('Usuario existe', 'e'); return; }
+            users[u] = {p:p, n:u.charAt(0).toUpperCase() + u.slice(1), j:new Date().toISOString(), pred:{}, koPred:{}};
+            saveU(users);
+            toast('Registro exitoso', 's');
+            document.getElementById('regUser').value = '';
+            document.getElementById('regPass').value = '';
+        }
+
+        function logout() {
+            U = null;
+            sessionStorage.removeItem('cu');
+            document.getElementById('login').classList.remove('hidden');
+            document.getElementById('app').classList.add('hidden');
+        }
+
+        // Exponer funciones globalmente
+        window.updRes = updRes;
+        window.updKORes = updKORes;
+        window.saveP = saveP;
+        window.saveKOP = saveKOP;
+        window.tab = tab;
+        window.login = login;
+        window.register = register;
+        window.logout = logout;
+        window.profile = profile;
+        window.historyMatch = historyMatch;
+        window.forgot = forgot;
+        window.changePassModal = changePassModal;
+        window.changePass = changePass;
+        window.resetPass = resetPass;
+
+        // Inicialización
+        // Si no hay datos, se cargan los predeterminados
+        if (!localStorage.getItem('u')) {
+            loadU();
+        }
+
+        let su = sessionStorage.getItem('cu');
+        if (su && loadU()[su]) {
+            U = su;
+            document.getElementById('login').classList.add('hidden');
+            document.getElementById('app').classList.remove('hidden');
+            document.getElementById('userName').innerText = loadU()[su].n;
+            render();
+        }
+    </script>
+</body>
+</html>
